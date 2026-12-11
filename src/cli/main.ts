@@ -7,7 +7,6 @@
  */
 import { parseArgs } from "./index.js";
 import { runValidate } from "./validate-command.js";
-import { runResume } from "./resume-command.js";
 import { runValidateAlbum } from "./validate-album-command.js";
 import { runDesignAlbum } from "./design-album-command.js";
 import { runDoctorCommand } from "./doctor-command.js";
@@ -33,9 +32,6 @@ async function main(): Promise<void> {
       break;
     case "design-album":
       result = await runDesignAlbum(args);
-      break;
-    case "resume":
-      result = await runResume(args);
       break;
     case "doctor":
       result = await runDoctorCommand(args);
