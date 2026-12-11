@@ -1,6 +1,6 @@
 # Suno Writer
 
-Suno 单曲与专辑撰写工作流 Skill — 从创作到 WAV 下载的全流程自动化。
+Suno 单曲与专辑撰写工作流 Skill — 从创作到外部下载器音频下载（默认 M4A，可选 MP3/WAV）的全流程自动化。
 
 ## 技术栈
 
@@ -34,13 +34,20 @@ pnpm validate <markdown-file> [--mode=strict|minimal]
 
 ### 提交歌曲到 Suno
 
-提交通过 Agent 浏览器交互完成，详见 `references/submission-workflow.md`。提交流程：
+提交首选 **Suno 官方 MCP**（无需浏览器），详见 `references/mcp-workflow.md`：
+
+1. `pnpm validate` 通过，且 `pi mcp list` 显示 `suno: connected`（未登录时 `bash scripts/suno-proxy.sh pi mcp login suno` 完成 OAuth，需 ShadowsocksX-NG 全局模式）
+2. 用户确认 credits 后调用 `audio-create`（Custom 模式：lyrics + style + title，唯一 idempotency_key）
+3. `audio-wait` 等待生成，核对 clip 状态，写批次目录和 manifest
+4. 音频仍从外部下载器 download.ai-suno.com 逐个 clip 下载（默认 M4A，不耗积分；禁用 MCP 的 audio-download），回写 manifest，详见 `references/download-workflow.md`
+
+MCP 不可用时降级为 Agent 浏览器交互，详见 `references/submission-workflow.md`：
 
 1. 运行 `pnpm doctor` 和 `pnpm validate` 确认闸门通过
 2. Agent 打开浏览器，填写 Suno Advanced 表单
 3. 用户确认后点击 Create，Agent 捕获生成响应
 4. Agent 创建批次目录和 manifest
-5. 运行 `pnpm resume <batch-dir>` 轮询并下载 WAV
+5. 核对生成完成后，同样从外部下载器下载音频回写 manifest
 
 ### 专辑创作（概念 → 规划 → 生成 → 审阅 → 提交）
 
@@ -70,13 +77,11 @@ pnpm validate:album <album-markdown-file> [--mode=strict|minimal]
 
 #### 逐曲提交
 
-专辑提交同样通过 Agent 浏览器交互完成。提交前必须先运行 `pnpm doctor`，按顺序逐曲提交，每首歌对应一次 Create、默认产生两个版本。任何曲目提交失败或状态不明时都会停止后续提交，避免继续消耗 credits。
+专辑提交同样首选 MCP 逐曲提交（每首歌对应一次 `audio-create`、默认产生两个版本），MCP 不可用时降级浏览器逐曲提交。任何曲目提交失败或状态不明时都会停止后续提交，避免继续消耗 credits。
 
 ### 恢复未完成的曲目批次
 
-```bash
-pnpm resume <batch-dir>
-```
+已移除 CLI 端的 `pnpm resume`。生成状态核对首选 MCP `audio-wait`/`audio-retrieve`；音频下载改由 Agent 在浏览器完成：对尚未下载的 clip 按 `references/download-workflow.md` 重走「Suno 取分享链接 → download.ai-suno.com 解析 → 下载 → 回写 manifest」。已下载且文件存在的 track 不重复下载，详见 `references/recovery-workflow.md`。
 
 ## 架构
 
@@ -87,11 +92,11 @@ domain / lyrics / ports
           ↑
 application use cases
           ↑
-adapters: suno-http / filesystem
+adapters: filesystem / diagnostics
           ↑
 CLI composition root
        +
-Agent browser interaction
+Agent browser interaction（Suno 页面 + 外部下载器 download.ai-suno.com）
 ```
 
 ### 模块职责
@@ -102,12 +107,7 @@ Agent browser interaction
 | `lyrics/validate-tags` | 技术标签格式校验 |
 | `lyrics/normalize-tags` | 标签规范化（严格/最小） |
 | `lyrics/strip-technical-lines` | 纯歌词提取 |
-| `adapters/suno-http/transient-auth` | 进程内认证上下文 |
-| `adapters/suno-http/generation-status-client` | feed/v3 状态查询 |
-| `adapters/suno-http/wav-conversion-client` | convert_wav + wav_file 轮询 |
 | `adapters/filesystem/batch-directory` | 批次目录创建 |
-| `adapters/filesystem/stream-downloader` | CDN 流式下载 |
-| `adapters/filesystem/wav-validator` | RIFF/WAVE 格式校验 |
 | `adapters/filesystem/json-manifest-store` | manifest 读写 |
 | `adapters/diagnostics/node-doctor-probe` | 环境预检（代理 + 网络） |
 | `lyrics/validate-album-markdown` | 专辑 Markdown 解析与校验 |
@@ -126,6 +126,7 @@ pnpm test:watch    # 监视模式
 ## 安全
 
 - 不保存认证令牌、Cookie 或个人信息
-- 认证信息仅存在于进程内存中
+- 不在命令行、日志或 manifest 中传递任何 Suno 认证信息（MCP OAuth token 由 pi 自管，skill 不读取；浏览器路径的生成状态核对与下载均通过浏览器 UI 完成）
+- 不使用 MCP 的 `audio-download`（消耗下载积分与次数）；音频下载统一走外部下载器
 - 未经用户确认不消耗 Suno credits
 - 专辑提交失败后不会自动提交剩余曲目

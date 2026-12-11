@@ -79,10 +79,10 @@ pnpm validate:album <album.md> [--mode=strict|minimal]
 
 ### 5. 提交交接
 
-创作阶段不点击 Create。用户要求提交时：
+创作阶段不提交。用户要求提交时：
 
 1. 明确告知每首曲目各对应一次生成提交，通常会生成两个版本并消耗 credits。
 2. 获取对准确曲目数的明确确认。
-3. 转入 `doctor-workflow.md`，通过后再执行 `submission-workflow.md`。
+3. 按 SKILL.md 的提交路径选择：MCP 可用转 `mcp-workflow.md`；否则 `doctor-workflow.md` 通过后执行 `submission-workflow.md`。
 
 不得把“同意专辑草稿”解释为“同意消耗 credits”。

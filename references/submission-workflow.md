@@ -1,6 +1,6 @@
-# Suno 提交、跟踪与下载工作流
+# Suno 提交、跟踪与下载工作流（浏览器降级路径）
 
-仅在用户明确要求提交或继续已确认的提交时读取，同时必须读取 `doctor-workflow.md`。实现细节需要维护时再读取 `suno-integration.md`。
+仅当 Suno 官方 MCP 不可用（未连接/未登录/持续失败）且用户明确要求提交时读取，同时必须读取 `doctor-workflow.md`。MCP 可用时首选 `mcp-workflow.md`，不走本文档。下载阶段按 `download-workflow.md` 执行（外部下载器，不再在 Suno 页面内下载，也不使用 MCP 的 audio-download）。实现细节需要维护时再读取 `suno-integration.md`。
 
 ## 提交闸门
 
@@ -89,27 +89,28 @@ manifest.json 格式：
 }
 ```
 
-### 5. 状态跟踪和 WAV（CLI）
+### 5. 生成跟踪
 
-当前项目的 `resume` 实现仍要求通过命令行参数注入认证信息，这可能暴露到进程参数列表，不符合本 Skill 的凭证安全规则。因此在实现安全的进程内浏览器会话桥接或其他受支持认证通道前，不得由 Agent 抽取凭证并调用该命令。
+生成完成后（歌曲出现在 Suno 页面对应标题下，且能取得稳定的 song/clip 链接），把每个 track 的状态更新为 `complete` 并写入 `url`（`https://suno.com/song/<clipId>`）。
 
-安全恢复能力完成后，期望入口为：
+CLI 不再轮询生成状态：状态跟踪由 Agent 在 Suno 页面核对完成；不通过命令行传递任何认证信息。
 
-```bash
-pnpm resume <batch-dir>
-```
+### 6. 下载音频（外部下载器，Agent browser_* 工具）
 
-届时该命令应负责：
-1. 通过已有安全会话查询两个 clip 的生成状态。
-2. 状态变为 complete 后触发 WAV 转换。
-3. 获取 CDN URL，流式下载并校验 RIFF/WAVE 格式。
-4. 更新 manifest。
+音频统一从 https://download.ai-suno.com/ 下载，不再在 Suno 页面内下载，也不使用 Suno 私有 WAV 转换接口。
 
-认证令牌、Cookie、动态 session/browser token、设备标识不得进入命令行、日志或 manifest。当前能力缺失时应如实报告，不得绕过。
+对每个 clip 依次执行（详细步骤、成功判据与失败边界见 `download-workflow.md`）：
+
+1. 在 Suno 打开 `https://suno.com/song/<clipId>`，点 **Share** → **Copy link**，取回 `https://suno.com/s/...` 分享链接。
+2. 打开 `https://download.ai-suno.com/`，把链接粘贴进输入框，点 **解析歌曲**，等待「✓ 已解析」并核对卡片标题与 manifest 标题一致。
+3. 点 **M4A**（默认；用户指定时改 **MP3** 或 **WAV**），捕获下载事件并把文件保存到批次目录（同歌两个 clip 需按 clip 顺序重命名，避免覆盖）。
+4. 回写 manifest：track 状态 `downloaded`、`file`、`format`、`url`、`sha256`；全部成功且无警告时 `status: completed` 并写入 `completedAt`。
+
+下载按钮无持久"已下载"状态，成功判据只有下载事件 + 文件存在且大于 0。
 
 ## 专辑提交
 
-与单曲流程相同，但按曲目顺序逐个执行步骤 2-4。每完成一首记录 manifest 后再进入下一首。
+与单曲流程相同，但按曲目顺序逐个执行步骤 2-6。每完成一首（含下载）记录 manifest 后再进入下一首。
 
 - 任一曲目失败或状态不明，立即停止，不提交剩余曲目。
 - 不自动重试；交给 `recovery-workflow.md`。
@@ -122,4 +123,4 @@ Cloudflare 可以在点击 Create 后出现。只能提示用户手动验证，�
 
 ## 结束条件
 
-只有 manifest 和结构化输出确认状态后，才可向用户声称已提交、完成或下载成功。若 Create 已点击但没有可靠响应/结果，使用 `unknown_submission_state` 并转入恢复流程。
+只有 manifest 和结构化输出确认状态后，才可向用户声称已提交、完成或下载成功。下载成功必须同时满足：每个 track 都有 `file` 且对应文件存在、大小大于 0。若 Create 已点击但没有可靠响应/结果，使用 `unknown_submission_state` 并转入恢复流程。

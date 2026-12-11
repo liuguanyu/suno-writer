@@ -4,7 +4,7 @@
 
 ## 适配边界
 
-CLI 负责校验、doctor、manifest、状态跟踪和下载；Agent 只负责用户可见的 Suno 浏览器交互。不要从 skill 或临时脚本调用 Suno 私有接口，也不要把浏览器内部选择器写进业务 CLI。
+CLI 负责校验、doctor、manifest；Agent 负责用户可见的 Suno 浏览器交互（提交、状态核对）以及外部下载器 download.ai-suno.com 的解析与下载（见 `download-workflow.md`）。不要从 skill 或临时脚本调用 Suno 私有接口，也不要把浏览器内部选择器写进业务 CLI。
 
 ## 推荐表单流程
 

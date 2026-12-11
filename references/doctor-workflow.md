@@ -1,6 +1,6 @@
 # 提交前环境预检
 
-在任何 Suno 提交前读取；用户要求排查代理或网络问题时也读取。
+在浏览器提交路径的任何 Suno 提交前读取；用户要求排查代理或网络问题时也读取。MCP 提交路径不走 doctor，其闸门见 `mcp-workflow.md`（`suno: connected` + 用户授权）。
 
 ## 原则
 
@@ -38,3 +38,8 @@ pnpm doctor [--proxy=<proxy-url>]
 ## 时效与交接
 
 提交应紧接一次成功 doctor，复用同一 `selectedProxy`。网络或代理状态发生变化后，旧报告失效，必须重新检查并重新确认提交条件。
+
+## 与 MCP 路径的关系
+
+- ShadowsocksX-NG 处于全局模式且 macOS 系统代理开启时，doctor 能从系统代理发现 privoxy(1087) 并验证可用；PAC/手动模式下系统代理未开，doctor 可能报"未发现可用代理"——此时浏览器提交可显式传 `--proxy=http://127.0.0.1:1087`。
+- MCP 路径不依赖 doctor；其网络就绪由 `scripts/suno-proxy.sh` 的端口检测保证（privoxy:1087 / ss-local:1086）。

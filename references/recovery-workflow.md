@@ -4,7 +4,7 @@
 
 ## 状态分类
 
-1. **已知 batch/clip ID**：可恢复轮询、WAV 转换或下载，不需要再次 Create。
+1. **已知 batch/clip ID**：可核对生成状态、重新下载音频，不需要再次 Create。
 2. **尚未点击 Create**：不存在提交，可在重新 doctor 和重新确认后开始。
 3. **已点击 Create，但没有可靠响应或结果**：标记 `unknown_submission_state`，不能推断成功或失败。
 4. **专辑部分完成**：只以 album manifest 中逐曲状态为准，首个失败/未知曲目之后不得自动继续。
@@ -13,13 +13,13 @@
 
 ## 已知批次恢复
 
-从已有 manifest 读取 batch 目录、batch ID、clip ID 与下载状态。只有项目已提供不通过命令行暴露认证信息的安全会话通道时，才运行：
+从已有 manifest 读取 batch 目录、batch ID、clip ID 与下载状态。CLI 已不提供 `pnpm resume`（旧的 CLI 轮询 + WAV 转换 + CDN 下载链路已废弃，且存在命令行暴露认证信息的安全隐患）。
 
-```bash
-pnpm resume <batch-dir>
-```
+MCP 路径（manifest `suno.channel == "mcp"`）的生成状态核对用 `audio-retrieve`（按 clip ID）或 `audio-wait`（批量 ids），不需要浏览器；下载仍按 `download-workflow.md` 在浏览器重走外部下载器流程。
 
-当前实现若仍要求 `--bearer-token`、`--browser-token` 或 `--device-id`，应报告恢复能力缺口并停止，不得由 Agent 抽取或传递这些秘密。恢复命令只允许继续查询、转换和下载，不创建新批次。不得根据标题、时间戳或 URL 重新拼接 ID；不得把另一个批次的 ID 写入当前 manifest。
+恢复下载：对每个尚未 `downloaded` 的 track，按 `download-workflow.md` 在浏览器重新走一遍「Suno 取分享链接 → download.ai-suno.com 解析 → 下载 → 回写 manifest」流程。已 `downloaded` 且文件存在、大于 0 的 track 不重复下载。
+
+不得根据标题、时间戳或 URL 重新拼接 ID；不得把另一个批次的 ID 写入当前 manifest。不读取、传递或持久化任何 Suno 认证信息。
 
 ## 未知状态处理
 
@@ -27,10 +27,9 @@ pnpm resume <batch-dir>
 
 1. 立即停止自动重试和剩余专辑提交。
 2. 保留现有 manifest、输出目录和可核验证据，不覆盖为 pending 或 failed。
-3. 使用项目已提供的确定性核对能力检查 Suno 结果；若当前 CLI 尚无核对命令，明确说明能力缺失，不要伪造 `inspect-submission` 命令，也不要由模型临时猜测私有接口。
-4. 核对时优先依赖稳定 ID；标题、创建时间和 UI 可作为证据，但在不能唯一对应时仍保持未知。
-5. 只有核对证明未创建，且重新运行 doctor 得到 `safeToSubmit=true`，并由用户再次明确授权 credits 后，才允许重试。
-6. 若核对证明已创建，将实际 batch/clip ID 持久化后转为已知批次恢复，不能再次 Create。
+3. 使用可靠通道核对本次提交对应的 clip 是否已生成：MCP 路径用 `audio-retrieve`/用户 suno.com 曲库核对；浏览器路径按 `browser-adapter.md` 在 Suno 页面核对。核对时优先依赖稳定 ID，标题、创建时间和 UI 可作为证据，但在不能唯一对应时仍保持未知。
+4. 只有核对证明未创建，且提交闸门重新通过（浏览器路径：doctor `safeToSubmit=true`；MCP 路径：`suno: connected`），并由用户再次明确授权 credits 后，才允许重试。MCP 路径重试必须复用原 `idempotency_key`，避免重复扣费。
+5. 若核对证明已创建，将实际 batch/clip ID 持久化后转为已知批次恢复（按 `download-workflow.md` 核对状态与下载），不能再次 Create。
 
 ## 专辑恢复
 
